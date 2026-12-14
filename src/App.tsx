@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { BgImage, Item, Plan, Pt, Selection, Tool } from './types';
 import { Canvas, type CanvasApi } from './Canvas';
 import { LIBRARY, LIB_BY_TYPE, type ItemDef } from './library';
@@ -6,6 +6,7 @@ import { PrimSvg } from './PlanGraphics';
 import { ROOM_COLORS, emptyPlan, polygonArea, uid } from './geom';
 import { buildPlan, loadImageFile, rasterize, sampleCanvas, type LoadedImage } from './importer';
 const exporters = () => import('./exporters');
+const View3D = lazy(() => import('./View3D'));
 import { readHash, shareLinks } from './share';
 import './App.css';
 
@@ -32,6 +33,7 @@ export default function App() {
   const [showBg, setShowBg] = useState(true);
   const [bgOpacity, setBgOpacity] = useState(0.3);
   const [tool, setTool] = useState<Tool>('select');
+  const [mode, setMode] = useState<'2d' | '3d'>('2d');
   const [selection, setSelection] = useState<Selection>(null);
   const [showDims, setShowDims] = useState(false);
   const [snap, setSnap] = useState(true);
@@ -236,6 +238,10 @@ export default function App() {
             <button className="icon" onClick={redo} disabled={!histLen.future} title="Redo (Ctrl+Shift+Z)">↷</button>
           </div>
         )}
+        <div className="seg" role="tablist" aria-label="View mode">
+          <button role="tab" aria-selected={mode === '2d'} className={mode === '2d' ? 'on' : ''} onClick={() => setMode('2d')}>2D</button>
+          <button role="tab" aria-selected={mode === '3d'} className={mode === '3d' ? 'on' : ''} onClick={() => { setSelection(null); setMode('3d'); }} disabled={isEmpty}>3D</button>
+        </div>
         <div className="spacer" />
         {readOnly && <button className="primary" onClick={editCopy}>Edit a copy</button>}
         <div className="menu-wrap">
@@ -320,6 +326,11 @@ export default function App() {
         )}
 
         <div className="stage">
+          {mode === '3d' ? (
+            <Suspense fallback={<div className="busy"><div className="spinner" /> Loading 3D view…</div>}>
+              <View3D plan={plan} />
+            </Suspense>
+          ) : (
           <Canvas
             plan={plan}
             bg={bg}
@@ -340,7 +351,8 @@ export default function App() {
             onDropItem={(t, p) => addItem(t, p)}
             onDropFile={importFile}
           />
-          {isEmpty && !busy && !bg && !readOnly && (
+          )}
+          {mode === '2d' && isEmpty && !busy && !bg && !readOnly && (
             <div className="empty">
               <h2>Turn a floor plan into an editable 2D model</h2>
               <p>Upload a photo or scan of a home or flat plan. Planify finds the walls, rooms, doors and windows, so you can move furniture, change colours, export to CAD and share a link.</p>
